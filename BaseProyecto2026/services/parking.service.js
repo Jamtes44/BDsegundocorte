@@ -4,63 +4,60 @@ const login = async (req, res) => {
   try {
     const { username, password } = req.body;
     const [rows] = await db.query(
-      'SELECT * FROM users WHERE username = ? AND password = ?',
+      'SELECT * FROM user WHERE username = ? AND password = ?',
       [username, password]
     );
 
     if (rows.length > 0) {
       res.json({ success: true, user: rows[0].username });
     } else {
-      res.status(401).json({ success: false, error: 'Credenciales incorrectas' });
+      res.status(401).json({ success: false, error: 'credenciales incorrectas' });
     }
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
+  }
+};
+
+const registerUser = async (req, res) => {
+  try {
+    const { username, password } = req.body;
+    if (!username || !password) return res.status(400).json({ success: false, error: 'datos incompletos' });
+
+    await db.query('INSERT INTO user (username, password) VALUES (?, ?)', [username, password]);
+    res.json({ success: true });
+  } catch (err) {
+    if (err.code === 'ER_DUP_ENTRY') res.status(400).json({ success: false, error: 'usuario ya existe' });
+    else res.status(500).json({ success: false, error: err.message });
   }
 };
 
 const createVehicle = async (req, res) => {
   try {
-    const { placa, tipo, marca, nombre } = req.body;
+    const { placa, tipo, marca, modelo, nombre, identificacion } = req.body;
     await db.query(
-      'INSERT INTO vehicles (plate, vehicle_type, brand, owner_name) VALUES (?, ?, ?, ?)', 
-      [placa, tipo, marca, nombre]
+      'INSERT INTO vehicle (plate, type, brand, model, ownername, ownerid) VALUES (?, ?, ?, ?, ?, ?)', 
+      [placa, tipo, marca, modelo, nombre, identificacion]
     );
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ success: false, error: 'La placa ya existe o error en los datos' });
+    res.status(500).json({ success: false, error: 'la placa ya existe o hay un error en los datos' });
   }
 };
+
+
 const registerEntry = async (req, res) => {
   try {
     const { placa } = req.body; 
 
-    const [vehicle] = await db.query('SELECT * FROM vehicles WHERE plate = ?', [placa]);
+    const [vehicle] = await db.query('SELECT * FROM vehicle WHERE plate = ?', [placa]);
     if (vehicle.length === 0) {
-      return res.status(400).json({ success: false, error: 'Vehículo no registrado' });
+      return res.status(400).json({ success: false, error: 'vehículo no registrado en el sistema' });
     }
 
-    // Insertar registro de ingreso
-    await db.query(
-      'INSERT INTO parking_records (plate_id, status) VALUES (?, "active")', 
-      [placa]
-    );
-
+    await db.query('INSERT INTO record (plate, status) VALUES (?, "active")', [placa]);
     res.json({ success: true, hora: new Date() });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
-  }
-};
-
-const addServiceToRecord = async (req, res) => {
-  try {
-    const { recordId, serviceId } = req.body;
-    await db.query(
-      'INSERT INTO record_services (record_id, service_id) VALUES (?, ?)', 
-      [recordId, serviceId]
-    );
-    res.json({ success: true, message: 'Servicio asignado correctamente' });
-  } catch (err) {
-    res.status(500).json({ success: false, error: 'Error al asignar servicio' });
   }
 };
 
@@ -68,24 +65,25 @@ const findVehicleForExit = async (req, res) => {
   try {
     const { placa } = req.body;
     const [rows] = await db.query(
-      "SELECT r.*, v.vehicle_type FROM parking_records r JOIN vehicles v ON r.plate_id = v.plate WHERE r.plate_id = ? AND r.status = 'active'",
+      "SELECT r.*, v.type FROM record r JOIN vehicle v ON r.plate = v.plate WHERE r.plate = ? AND r.status = 'active'",
       [placa]
     );
 
     if (rows.length === 0) {
-      return res.status(404).json({ success: false, error: 'No hay registros activos para esta placa' });
+      return res.status(404).json({ success: false, error: 'no hay parqueos activos para esta placa' });
     }
 
     const record = rows[0];
-    const diffHours = Math.ceil((new Date() - new Date(record.entry_time)) / (1000 * 60 * 60));
-    const rate = record.vehicle_type === 'carro' ? 2000 : 1000;
+    let diffHours = Math.ceil((new Date() - new Date(record.entrytime)) / (1000 * 60 * 60));
+    if (diffHours === 0) diffHours = 1; // cobro mínimo de 1 hora
+    const rate = record.type === 'carro' ? 2000 : 1000;
     
     res.json({
       success: true,
       vehiculo: {
-        id: record.record_id,
-        placa: record.plate_id,
-        horaIngreso: record.entry_time,
+        id: record.id,
+        placa: record.plate,
+        horaIngreso: record.entrytime,
         valorEstimado: diffHours * rate
       }
     });
@@ -98,7 +96,7 @@ const processExit = async (req, res) => {
   try {
     const { recordId, totalPay } = req.body;
     await db.query(
-      "UPDATE parking_records SET exit_time = CURRENT_TIMESTAMP, total_pay = ?, status = 'completed' WHERE record_id = ?",
+      "UPDATE record SET exittime = CURRENT_TIMESTAMP, totalpay = ?, status = 'completed' WHERE id = ?",
       [totalPay, recordId]
     );
     res.json({ success: true });
@@ -107,28 +105,49 @@ const processExit = async (req, res) => {
   }
 };
 
+const getHistory = async (req, res) => {
+  try {
+    const [rows] = await db.query(`
+      SELECT 
+        r.plate AS placa, 
+        v.type AS tipo_vehiculo, 
+        r.entrytime AS hora_ingreso, 
+        r.exittime AS hora_salida, 
+        r.totalpay AS valor_pago, 
+        r.status AS estado
+      FROM record r
+      JOIN vehicle v ON r.plate = v.plate
+      ORDER BY r.entrytime DESC
+    `);
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+
 const getSpots = async (req, res) => {
   try {
-    const [rows] = await db.query(
-      `SELECT vehicle_type, COUNT(*) as ocupados 
-       FROM parking_records r 
-       JOIN vehicles v ON r.plate_id = v.plate 
-       WHERE r.status = 'active' 
-       GROUP BY vehicle_type`
-    );
-
+    const [rows] = await db.query(`
+      SELECT v.type, COUNT(*) as ocupados 
+      FROM record r 
+      JOIN vehicle v ON r.plate = v.plate 
+      WHERE r.status = 'active' 
+      GROUP BY v.type
+    `);
+    
     const totales = { carro: 20, moto: 15 };
     
     const respuesta = [
       { 
         tipo_vehiculo: 'carro', 
         total: totales.carro, 
-        ocupados: rows.find(r => r.vehicle_type === 'carro')?.ocupados || 0 
+        ocupados: rows.find(r => r.type === 'carro')?.ocupados || 0 
       },
       { 
         tipo_vehiculo: 'moto', 
         total: totales.moto, 
-        ocupados: rows.find(r => r.vehicle_type === 'moto')?.ocupados || 0 
+        ocupados: rows.find(r => r.type === 'moto')?.ocupados || 0 
       }
     ];
 
@@ -138,56 +157,13 @@ const getSpots = async (req, res) => {
   }
 };
 
-const getHistory = async (req, res) => {
-  try {
-    const [rows] = await db.query(`
-      SELECT 
-        r.plate_id AS placa, 
-        v.vehicle_type AS tipo_vehiculo, 
-        r.entry_time AS hora_ingreso, 
-        r.exit_time AS hora_salida, 
-        r.total_pay AS valor_pago, 
-        r.status AS estado
-      FROM parking_records r
-      JOIN vehicles v ON r.plate_id = v.plate
-      ORDER BY r.entry_time DESC
-    `);
-    res.json(rows);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-};
-
-const registerUser = async (req, res) => {
-  try {
-    const { username, password } = req.body;
-
-    if (!username || !password) {
-      return res.status(400).json({ success: false, error: 'Usuario y contraseña son requeridos' });
-    }
-
-    await db.query(
-      'INSERT INTO users (username, password) VALUES (?, ?)',
-      [username, password]
-    );
-
-    res.json({ success: true, message: 'Usuario creado exitosamente' });
-  } catch (err) {
-    if (err.code === 'ER_DUP_ENTRY') {
-      res.status(400).json({ success: false, error: 'El nombre de usuario ya existe' });
-    } else {
-      res.status(500).json({ success: false, error: err.message });
-    }
-  }
-};
 module.exports = {
   login,
+  registerUser,
   createVehicle,
   registerEntry,
-  addServiceToRecord,
   findVehicleForExit,
   processExit,
-  getSpots,
   getHistory,
-  registerUser
+  getSpots
 };

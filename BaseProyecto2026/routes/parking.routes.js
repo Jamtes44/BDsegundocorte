@@ -1,20 +1,14 @@
 const express = require('express');
 const router = express.Router();
-const parkingService = require('../services/parking.service');
+const parking_service = require('../services/parking.service');
 
-router.post('/login', parkingService.login);
-router.post('/register-user', parkingService.registerUser);
-
-router.post('/registrar-vehiculo', parkingService.createVehicle);
-
-router.post('/registrar-ingreso', parkingService.registerEntry);
-router.post('/buscar-vehiculo', parkingService.findVehicleForExit);
-router.post('/registrar-salida', parkingService.processExit);
-
-router.get('/cupos', parkingService.getSpots);
-
-router.post('/asignar-servicio', parkingService.addServiceToRecord);
-
-router.get('/historial', parkingService.getHistory);
+router.post('/login', parking_service.login);
+router.post('/register-user', parking_service.registerUser);
+router.post('/registrar-vehiculo', parking_service.createVehicle);
+router.post('/registrar-ingreso', parking_service.registerEntry);
+router.post('/buscar-vehiculo', parking_service.findVehicleForExit);
+router.post('/registrar-salida', parking_service.processExit);
+router.get('/historial', parking_service.getHistory);
+router.get('/cupos', parking_service.getSpots);
 
 module.exports = router;
