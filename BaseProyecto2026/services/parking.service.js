@@ -1,6 +1,5 @@
 const db = require('../dao/db.dao');
 
-// --- 1. LOGIN ---
 const login = async (req, res) => {
   try {
     const { username, password } = req.body;
@@ -19,7 +18,6 @@ const login = async (req, res) => {
   }
 };
 
-// --- 2. REGISTRAR VEHÍCULO (Entidad Vehicles) ---
 const createVehicle = async (req, res) => {
   try {
     const { placa, tipo, marca, nombre } = req.body;
@@ -32,13 +30,10 @@ const createVehicle = async (req, res) => {
     res.status(500).json({ success: false, error: 'La placa ya existe o error en los datos' });
   }
 };
-
-// --- 3. REGISTRAR INGRESO (Entidad Parking Records) ---
 const registerEntry = async (req, res) => {
   try {
     const { placa } = req.body; 
 
-    // Verificar si el vehículo existe (Relación 1:N)
     const [vehicle] = await db.query('SELECT * FROM vehicles WHERE plate = ?', [placa]);
     if (vehicle.length === 0) {
       return res.status(400).json({ success: false, error: 'Vehículo no registrado' });
@@ -56,11 +51,9 @@ const registerEntry = async (req, res) => {
   }
 };
 
-// --- 4. AGREGAR SERVICIO A UN REGISTRO (Relación N:M) ---
 const addServiceToRecord = async (req, res) => {
   try {
     const { recordId, serviceId } = req.body;
-    // Tabla intermedia record_services
     await db.query(
       'INSERT INTO record_services (record_id, service_id) VALUES (?, ?)', 
       [recordId, serviceId]
@@ -71,7 +64,6 @@ const addServiceToRecord = async (req, res) => {
   }
 };
 
-// --- 5. BUSCAR PARA SALIDA ---
 const findVehicleForExit = async (req, res) => {
   try {
     const { placa } = req.body;
@@ -102,7 +94,6 @@ const findVehicleForExit = async (req, res) => {
   }
 };
 
-// --- 6. PROCESAR SALIDA FINAL ---
 const processExit = async (req, res) => {
   try {
     const { recordId, totalPay } = req.body;
@@ -118,7 +109,6 @@ const processExit = async (req, res) => {
 
 const getSpots = async (req, res) => {
   try {
-    // Consultamos cuántos vehículos hay activos por tipo
     const [rows] = await db.query(
       `SELECT vehicle_type, COUNT(*) as ocupados 
        FROM parking_records r 
@@ -127,7 +117,6 @@ const getSpots = async (req, res) => {
        GROUP BY vehicle_type`
     );
 
-    // Definimos los totales (puedes ajustarlos según tu necesidad)
     const totales = { carro: 20, moto: 15 };
     
     const respuesta = [
@@ -149,10 +138,8 @@ const getSpots = async (req, res) => {
   }
 };
 
-// --- 7. HISTORIAL ---
 const getHistory = async (req, res) => {
   try {
-    // Usamos ALIAS (AS) para que MySQL devuelva los nombres que el frontend ya usa
     const [rows] = await db.query(`
       SELECT 
         r.plate_id AS placa, 
@@ -175,12 +162,10 @@ const registerUser = async (req, res) => {
   try {
     const { username, password } = req.body;
 
-    // Validamos que los campos no lleguen vacíos
     if (!username || !password) {
       return res.status(400).json({ success: false, error: 'Usuario y contraseña son requeridos' });
     }
 
-    // Insertamos el nuevo usuario
     await db.query(
       'INSERT INTO users (username, password) VALUES (?, ?)',
       [username, password]
